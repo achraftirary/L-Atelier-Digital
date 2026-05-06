@@ -1,0 +1,51 @@
+# ── Dependencies ──────────────────────────────────────────────────────────────
+node_modules/
+
+# ── Build outputs ─────────────────────────────────────────────────────────────
+dist/
+build/
+
+# ── Environment / Secrets ─────────────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+.env.docker
+backend/.env
+backend/.env.docker
+frontend/.env
+
+# ── Generated reports & client documents ──────────────────────────────────────
+Rapport_Projet_*.xlsx
+Rapport_Unite_*.xlsx
+Rapport_Projet_*.pdf
+Rapport_Unite_*.pdf
+*.pdf
+uploads/
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+logs/
+
+# ── OS & Editor ───────────────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# ── Prisma ────────────────────────────────────────────────────────────────────
+backend/prisma/*.db
+backend/prisma/*.db-journal
+
+# ── Misc ──────────────────────────────────────────────────────────────────────
+.cache/
+.turbo/
+coverage/

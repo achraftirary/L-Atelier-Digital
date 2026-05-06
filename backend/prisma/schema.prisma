@@ -1,0 +1,233 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Enum pour les rôles utilisateurs
+enum UserRole {
+  ADMIN
+  CHEF_PROJET
+  TECHNICIEN
+}
+
+// Model User : Authentification et contrôle d'accès
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  role      UserRole @default(TECHNICIEN)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+// Enum pour les statuts de production
+enum ProductionStatus {
+  ATTENTE_PLAN
+  EN_COURS_FABRICATION
+  TERMINE_USINE
+  LIVRE
+  EN_POSE
+}
+
+// Type d'observation: standard ou preuve de fin de pose
+enum ObservationType {
+  GENERAL
+  AFTER_WORK
+}
+
+// Model Project : Représente un projet global (ex: AMICALL HILLS)
+model Project {
+  id              String    @id @default(uuid())
+  name            String
+  clientName      String
+  expectedEndDate DateTime?
+  plannedStartDate DateTime? @map("planned_start_date")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  units Unit[]
+
+  @@map("projects")
+}
+
+// Model Unit : Représente une unité dans un projet (ex: VILLA 9)
+model Unit {
+  id                 String   @id @default(uuid())
+  unitIdentifier     String
+  internalObservation String? // Champ CONFIDENTIEL - ne doit JAMAIS apparaître dans les PDFs clients
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  // Relation vers Project
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  // Relations vers ProductionItems
+  productionItems ProductionItem[]
+  debitSheets     DebitSheet[]
+  projectRequirements ProjectRequirement[]
+  observations Observation[]
+
+  @@map("units")
+}
+
+// Model ProductionItem : Représente un élément de production spécifique
+model ProductionItem {
+  id                 String           @id @default(uuid())
+  designation        String
+  dimensions         String // String pour supporter les formats historiques variés
+  quantity           Int
+  finishing          String
+  status             ProductionStatus @default(ATTENTE_PLAN)
+  progressPercentage Int              @default(0)
+  clientObservation  String?          // Visible dans les rapports clients (PDF/Excel)
+  internalObservation String?         // Champ CONFIDENTIEL - ne doit JAMAIS apparaître dans les PDFs clients
+  reliquat           Int              @default(0)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  // Relation vers Unit
+  unitId String
+  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  debitSheets      DebitSheet[]
+  observations     Observation[]
+  statusChangeLogs StatusChangeLog[]
+
+  @@map("production_items")
+}
+
+// Historique des transitions de statut — fondation de toutes les prédictions de vélocité
+model StatusChangeLog {
+  id               String           @id @default(uuid())
+  fromStatus       ProductionStatus
+  toStatus         ProductionStatus
+  changedAt        DateTime         @default(now())
+
+  productionItemId String
+  productionItem   ProductionItem   @relation(fields: [productionItemId], references: [id], onDelete: Cascade)
+
+  @@index([productionItemId])
+  @@index([changedAt])
+  @@index([toStatus])
+  @@map("status_change_logs")
+}
+
+// Stock matière première
+model Material {
+  id          String   @id @default(uuid())
+  name        String
+  essence     String
+  dimensions  String
+  stockActuel Float   @map("stock_actuel")
+  unit        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  debitSheetMaterials DebitSheetMaterial[]
+
+  @@map("materials")
+}
+
+// Feuille de débit: associée à une unité et, optionnellement, à un élément de production précis
+model DebitSheet {
+  id               String   @id @default(uuid())
+  title            String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  unitId           String
+  unit             Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  productionItemId String?
+  productionItem   ProductionItem? @relation(fields: [productionItemId], references: [id], onDelete: Cascade)
+
+  materials DebitSheetMaterial[]
+
+  @@unique([productionItemId])
+  @@map("debit_sheets")
+}
+
+// Matériaux requis dans une feuille de débit
+model DebitSheetMaterial {
+  id            String   @id @default(uuid())
+  requiredQty   Float
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  debitSheetId  String
+  debitSheet    DebitSheet @relation(fields: [debitSheetId], references: [id], onDelete: Cascade)
+
+  materialId    String
+  material      Material   @relation(fields: [materialId], references: [id], onDelete: Restrict)
+
+  @@unique([debitSheetId, materialId])
+  @@map("debit_sheet_materials")
+}
+
+// Observation multimédia sur un élément de production
+model Observation {
+  id               String   @id @default(uuid())
+  content          String
+  isInternal       Boolean  @default(false)
+  type             ObservationType @default(GENERAL)
+  imageUrls        String[]
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  productionItemId String?
+  productionItem   ProductionItem? @relation(fields: [productionItemId], references: [id], onDelete: SetNull)
+
+  unitId           String?
+  unit             Unit? @relation(fields: [unitId], references: [id], onDelete: SetNull)
+
+  @@map("observations")
+}
+
+// Stock de transit / colisage entre fournisseur et projet
+model InventoryItem {
+  id              String   @id @default(uuid())
+  name            String
+  supplier        String
+  reference       String
+  quantityInStock Float    @map("quantity_in_stock")
+  unit            String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  requirements ProjectRequirement[]
+
+  @@map("inventory_items")
+}
+
+// Besoins de chaque unite (villa/appartement) pour verifier le pret a la pose
+model ProjectRequirement {
+  id              String   @id @default(uuid())
+  requiredQty     Float    @map("required_qty")
+  receivedQty     Float    @default(0) @map("received_qty")
+  isReceived      Boolean  @default(false) @map("is_received")
+  receivedAt      DateTime? @map("received_at")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  unitId          String
+  unit            Unit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  inventoryItemId String
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+
+  @@unique([unitId, inventoryItemId])
+  @@map("project_requirements")
+}
